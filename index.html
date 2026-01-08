@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Econ Dash Hybrid</title>
+    <style>
+        body { background-color: #121212; color: #e0e0e0; font-family: -apple-system, sans-serif; padding: 15px; margin: 0; line-height: 1.6; }
+        .header { text-align: center; font-size: 1.1rem; font-weight: bold; margin-bottom: 25px; color: #00ff88; cursor: pointer; padding: 10px; border: 1px solid #333; border-radius: 8px; }
+        .category { margin-top: 25px; font-size: 0.85rem; color: #888; font-weight: bold; }
+        .hr-short { border: 0; border-top: 2px solid #00ff88; width: 30px; margin: 5px 0 10px 0; }
+        .item-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 5px; border-bottom: 1px solid #222; }
+        .label { font-size: 0.95rem; color: #bbb; }
+        .unit-text { font-size: 0.8rem; color: #666; margin-left: 5px; }
+        .value { font-size: 1rem; font-weight: 600; font-family: 'Roboto Mono', monospace; color: #ffffff; }
+        .source-google { color: #4285F4; font-size: 0.7rem; border: 1px solid #4285F4; padding: 1px 3px; border-radius: 3px; margin-left: 5px; }
+        #status-msg { text-align:center; font-size:0.75rem; color:#888; margin-top:40px; cursor:pointer; }
+    </style>
+</head>
+<body>
+
+    <div class="header" onclick="resetKey()">🔄 MY ECON DASHBOARD</div>
+
+    <div class="category">외환 (Forex)</div><hr class="hr-short">
+    <div class="item-row"><span class="label">달러지수<span class="source-google">GOOG</span></span><span class="value" id="DXY">--</span></div>
+    <div class="item-row"><span class="label">100엔/원</span><span class="value" id="JPY/KRW">--</span></div>
+    <div class="item-row"><span class="label">원/달러</span><span class="value" id="USD/KRW">--</span></div>
+    <div class="item-row"><span class="label">원/유로</span><span class="value" id="EUR/KRW">--</span></div>
+    <div class="item-row"><span class="label">원/위안</span><span class="value" id="CNY/KRW">--</span></div>
+
+    <div class="category">주요 증시 (Stock/Index)</div><hr class="hr-short">
+    <div class="item-row"><span class="label">S&P 500<span class="source-google">GOOG</span></span><span class="value" id="SP500">--</span></div>
+    <div class="item-row"><span class="label">NASDAQ<span class="source-google">GOOG</span></span><span class="value" id="NASDAQ">--</span></div>
+    <div class="item-row"><span class="label">KOSPI<span class="source-google">GOOG</span></span><span class="value" id="KOSPI">--</span></div>
+    <div class="item-row"><span class="label">KOSDAQ<span class="source-google">GOOG</span></span><span class="value" id="KOSDAQ">--</span></div>
+
+    <div class="category">미국 국채 금리</div><hr class="hr-short">
+    <div class="item-row"><span class="label">30Y Yield</span><span class="value" id="TYX">--</span></div>
+    <div class="item-row"><span class="label">10Y Yield</span><span class="value" id="TNX">--</span></div>
+
+    <div class="category">Commodities & Crypto</div><hr class="hr-short">
+    <div class="item-row"><span class="label">GOLD<span class="unit-text">($/oz)</span></span><span class="value" id="XAU/USD">--</span></div>
+    <div class="item-row"><span class="label">BTC<span class="unit-text">($)</span></span><span class="value" id="BTC/USD">--</span></div>
+
+    <div id="status-msg">업데이트 대기 중...</div>
+
+    <script>
+        // 1. Google Finance 우회 함수 (진짜 지수용)
+        async function fetchGoogle(ticker) {
+            try {
+                const response = await fetch(`https://anywhere.pyncz.workers.dev/?url=https://www.google.com/finance/quote/${ticker}`);
+                const html = await response.text();
+                // 정규식으로 가격 데이터 추출
+                const match = html.match(/data-last-price="([\d,.]+)"/);
+                return match ? match[1] : "N/A";
+            } catch (e) { return "Err"; }
+        }
+
+        // 2. Twelve Data API (환율, 금, 비트코인용)
+        const symbolMap = {
+            "JPY/KRW": "JPY/KRW", "USD/KRW": "USD/KRW", "EUR/KRW": "EUR/KRW", "CNY/KRW": "CNY/KRW",
+            "TYX": "TYX", "TNX": "TNX", "XAU/USD": "XAU/USD", "BTC/USD": "BTC/USD"
+        };
+
+        async function loadData() {
+            let key = localStorage.getItem('ECON_KEY_HYBRID');
+            if (!key) {
+                key = prompt("Twelve Data API 키를 입력하세요.");
+                if (key) localStorage.setItem('ECON_KEY_HYBRID', key.trim());
+                else return;
+            }
+
+            // [A] 구글 파이낸스에서 지수 직접 낚아오기
+            document.getElementById('DXY').innerText = await fetchGoogle('DX-Y:IDXR');
+            document.getElementById('SP500').innerText = await fetchGoogle('.INX:INDEXSP');
+            document.getElementById('NASDAQ').innerText = await fetchGoogle('.IXIC:INDEXNASDAQ');
+            document.getElementById('KOSPI').innerText = await fetchGoogle('KOSPI:INDEXKRX');
+            document.getElementById('KOSDAQ').innerText = await fetchGoogle('KOSDAQ:INDEXKRX');
+
+            // [B] Twelve Data API 호출 (환율 및 기타)
+            const syms = Object.keys(symbolMap);
+            for (let sym of syms) {
+                try {
+                    const res = await fetch(`https://api.twelvedata.com/quote?symbol=${sym}&apikey=${key}`);
+                    const data = await res.json();
+                    if (data.close) {
+                        let val = parseFloat(data.close);
+                        if (sym === "TNX" || sym === "TYX") val = val / 10;
+                        document.getElementById(sym).innerText = val.toLocaleString(undefined, {minimumFractionDigits: 2});
+                    }
+                } catch (e) {}
+                await new Promise(r => setTimeout(r, 600)); 
+            }
+            document.getElementById('status-msg').innerText = "Last Update: " + new Date().toLocaleTimeString();
+        }
+
+        function resetKey() {
+            localStorage.removeItem('ECON_KEY_HYBRID');
+            location.reload();
+        }
+        window.onload = loadData;
+    </script>
+</body>
+</html>
